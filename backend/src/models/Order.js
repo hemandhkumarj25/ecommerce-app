@@ -13,6 +13,15 @@ const orderItemSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const statusEventSchema = new mongoose.Schema(
+  {
+    status: { type: String, enum: ORDER_STATUSES, required: true },
+    at: { type: Date, default: Date.now },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  },
+  { _id: false }
+);
+
 const orderSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -29,6 +38,7 @@ const orderSchema = new mongoose.Schema(
     shippingPrice: { type: Number, required: true },
     totalPrice: { type: Number, required: true },
     status: { type: String, enum: ORDER_STATUSES, default: 'pending' },
+    statusHistory: { type: [statusEventSchema], default: [] },
     isPaid: { type: Boolean, default: false },
     paidAt: Date,
   },

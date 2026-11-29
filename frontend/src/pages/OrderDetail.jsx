@@ -4,16 +4,38 @@ import { api, formatDate, formatPrice } from '../api/client.js';
 import Loader from '../components/Loader.jsx';
 import Message from '../components/Message.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
+import OrderTimeline from '../components/OrderTimeline.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+
+const STATUSES = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
 
 export default function OrderDetail() {
   const { id } = useParams();
   const location = useLocation();
+  const { user } = useAuth();
+  const isAdmin = Boolean(user?.isAdmin);
   const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
+  const [updateError, setUpdateError] = useState('');
+  const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
     api(`/orders/${id}`).then((d) => setOrder(d.order)).catch((e) => setError(e.message));
   }, [id]);
+
+  const changeStatus = async (status) => {
+    if (status === 'cancelled' && !window.confirm('Cancel this order? Stock will be returned to inventory.')) return;
+    setUpdateError('');
+    setUpdating(true);
+    try {
+      const { order: updated } = await api(`/orders/${order._id}/status`, { method: 'PUT', body: { status } });
+      setOrder(updated);
+    } catch (e) {
+      setUpdateError(e.message);
+    } finally {
+      setUpdating(false);
+    }
+  };
 
   if (error) return <Message type="error">{error}</Message>;
   if (!order) return <Loader />;
@@ -22,13 +44,36 @@ export default function OrderDetail() {
 
   return (
     <>
-      <Link to="/orders" className="back-link">← All orders</Link>
+      <Link to={isAdmin ? '/admin' : '/orders'} className="back-link">← {isAdmin ? 'Admin dashboard' : 'All orders'}</Link>
       {location.state?.justPlaced && <Message type="success">Thank you! Your order has been placed.</Message>}
       <div className="order-head">
         <h1>Order #{order._id.slice(-6).toUpperCase()}</h1>
         <StatusBadge status={order.status} />
       </div>
-      <p className="muted">Placed on {formatDate(order.createdAt)}</p>
+      <p className="muted">
+        Placed on {formatDate(order.createdAt)}
+        {isAdmin && order.user && <> by {order.user.name} ({order.user.email})</>}
+      </p>
+
+      <section className="card timeline-card">
+        <div className="timeline-head">
+          <h2>Order status</h2>
+          {isAdmin && (
+            <label>
+              Update
+              <select
+                value={order.status}
+                disabled={updating || order.status === 'cancelled'}
+                onChange={(e) => changeStatus(e.target.value)}
+              >
+                {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+        <Message type="error">{updateError}</Message>
+        <OrderTimeline order={order} showActor={isAdmin} />
+      </section>
 
       <div className="cart-layout">
         <div className="card">

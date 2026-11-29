@@ -37,5 +37,10 @@ export async function api(path, { method = 'GET', body } = {}) {
 export const formatPrice = (n) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n ?? 0);
 
+export const formatDateTime = (d) =>
+  new Date(d).toLocaleString(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  });
+
 export const formatDate = (d) =>
   new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });

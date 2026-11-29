@@ -53,6 +53,7 @@ export async function createOrder(req, res) {
     totalPrice: round2(itemsPrice + shippingPrice),
     isPaid: true, // payment is simulated
     paidAt: new Date(),
+    statusHistory: [{ status: 'pending', at: new Date(), by: req.user._id }],
   });
 
   await Cart.updateOne({ user: req.user._id }, { $set: { items: [] } });
@@ -67,9 +68,11 @@ export async function myOrders(req, res) {
 export async function getOrder(req, res) {
   const order = await Order.findById(req.params.id).populate('user', 'name email');
   if (!order) throw new HttpError(404, 'Order not found');
-  if (!req.user.isAdmin && !order.user._id.equals(req.user._id)) {
+  if (!req.user.isAdmin && !(order.user && order.user._id.equals(req.user._id))) {
     throw new HttpError(404, 'Order not found');
   }
+  // Only admins see who made each status change.
+  if (req.user.isAdmin) await order.populate('statusHistory.by', 'name');
   res.json({ order });
 }
 
@@ -88,15 +91,21 @@ export async function updateOrderStatus(req, res) {
   if (!order) throw new HttpError(404, 'Order not found');
   if (order.status === 'cancelled') throw new HttpError(400, 'Cancelled orders cannot be changed');
 
-  if (status === 'cancelled') {
-    // Return reserved stock to inventory.
-    await Promise.all(
-      order.items.map((i) => Product.updateOne({ _id: i.product }, { $inc: { stock: i.quantity } }))
-    );
-  }
+  if (status !== order.status) {
+    if (status === 'cancelled') {
+      // Return reserved stock to inventory.
+      await Promise.all(
+        order.items.map((i) => Product.updateOne({ _id: i.product }, { $inc: { stock: i.quantity } }))
+      );
+    }
 
-  order.status = status;
-  await order.save();
-  await order.populate('user', 'name email');
+    order.status = status;
+    order.statusHistory.push({ status, at: new Date(), by: req.user._id });
+    await order.save();
+  }
+  await order.populate([
+    { path: 'user', select: 'name email' },
+    { path: 'statusHistory.by', select: 'name' },
+  ]);
   res.json({ order });
 }
